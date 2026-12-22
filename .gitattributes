@@ -1,0 +1,6 @@
+# Store source and text files with LF line endings, whatever the editor or OS.
+# Data files (spectra, colors.json) are left as they are.
+*.py   text eol=lf
+*.toml text eol=lf
+*.md   text eol=lf
+*.lock text eol=lf

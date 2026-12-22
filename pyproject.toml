@@ -69,6 +69,9 @@ select = ["E", "W", "F", "I"]
 [tool.ruff.lint.isort]
 known-first-party = ["ggg_spectra"]
 
+[tool.ruff.format]
+line-ending = "lf"
+
 [tool.pixi.workspace]
 channels = ["conda-forge"]
 platforms = ["linux-64", "osx-64", "osx-arm64", "win-64"]
