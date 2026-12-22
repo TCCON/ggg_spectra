@@ -1,3 +1,20 @@
+# Plots saved by ggg_spectra
 *.html
+/*.png
+
+# Python
+__pycache__/
 *.pyc
+*.egg-info/
+build/
+dist/
+
+# Written by setuptools_scm at install time
 ggg_spectra/_version.py
+
+# pixi environments (pixi.lock is tracked)
+.pixi/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
