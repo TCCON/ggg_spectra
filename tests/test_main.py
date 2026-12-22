@@ -1,16 +1,21 @@
+import json
+import subprocess
+import sys
 from pathlib import Path
 
-import json
 import matplotlib
 import numpy as np
 import pytest
-import subprocess
-import sys
 
 matplotlib.use("Agg")  # Use a non-interactive backend for tests.
 
-from ggg_spectra.main import pretty_species_name, read_spt, save_matplotlib_plot
-
+from ggg_spectra.main import (
+    DEFAULT_COLORS_PATH,
+    load_colors,
+    pretty_species_name,
+    read_spt,
+    save_matplotlib_plot,
+)
 
 SPECTRA_DIR = Path(__file__).parents[1] / "ggg_spectra" / "spectra"
 SPECTRUM_FILES = sorted(SPECTRA_DIR.iterdir())
@@ -104,3 +109,82 @@ def test_main_creates_html_and_png(tmp_path):
     assert png_path.is_file()
     assert html_path.stat().st_size > 0
     assert png_path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_load_colors_defaults():
+    default_colors = json.loads(Path(DEFAULT_COLORS_PATH).read_text(encoding="utf-8"))
+
+    assert load_colors() == default_colors
+
+
+def test_load_colors_user_file_overrides_and_adds(tmp_path):
+    default_colors = load_colors()
+    species = next(iter(default_colors))
+    user_path = tmp_path / "colors.json"
+    user_path.write_text(json.dumps({species: "#123456", "newgas": "#abcdef"}), encoding="utf-8")
+
+    colors = load_colors(user_path)
+
+    assert colors[species] == "#123456"
+    assert colors["newgas"] == "#abcdef"
+    assert set(default_colors) <= set(colors)
+    # The bundled defaults are not modified
+    assert load_colors()[species] == default_colors[species]
+
+
+def test_load_colors_rejects_non_object(tmp_path):
+    user_path = tmp_path / "colors.json"
+    user_path.write_text("[1, 2]", encoding="utf-8")
+
+    with pytest.raises(ValueError):
+        load_colors(user_path)
+
+
+def test_main_uses_colors_file(tmp_path):
+    spectrum_path = SPECTRUM_FILES[0]
+    species = next(name for name in read_spt(spectrum_path)["header"] if name in load_colors())
+    colors_path = tmp_path / "colors.json"
+    colors_path.write_text(json.dumps({species: "#123456"}), encoding="utf-8")
+
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "ggg_spectra.main",
+            "--indir",
+            str(spectrum_path),
+            "--save-path",
+            str(tmp_path),
+            "--colors",
+            str(colors_path),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    html_path = tmp_path / f"{spectrum_path.name}.html"
+    assert "#123456" in html_path.read_text(encoding="utf-8")
+
+
+def test_main_rejects_missing_colors_file(tmp_path):
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "ggg_spectra.main",
+            "--indir",
+            str(SPECTRUM_FILES[0]),
+            "--save-path",
+            str(tmp_path),
+            "--colors",
+            str(tmp_path / "missing.json"),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert result.returncode == 2
+    assert "could not read the colors file" in result.stderr

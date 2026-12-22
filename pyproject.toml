@@ -57,6 +57,18 @@ ggg_spectra = ["spectra/*", "save/.*", "data/*.json"]
 write_to = "ggg_spectra/_version.py"
 version_scheme = "post-release"
 
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = ["ggg_spectra/_version.py"]
+
+[tool.ruff.lint]
+# E/W: pycodestyle, F: pyflakes, I: isort
+select = ["E", "W", "F", "I"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["ggg_spectra"]
+
 [tool.pixi.workspace]
 channels = ["conda-forge"]
 platforms = ["linux-64", "osx-64", "osx-arm64", "win-64"]
@@ -64,6 +76,10 @@ platforms = ["linux-64", "osx-64", "osx-arm64", "win-64"]
 [tool.pixi.dependencies]
 python = ">=3.10"
 pytest = ">=9.2.0,<10"
+ruff = ">=0.17.8,<0.18"
+
+[tool.pixi.pypi-dependencies]
+ggg_spectra = { path = ".", editable = true }
 
 [tool.pixi.feature.py310.dependencies]
 python = "3.10.*"
@@ -93,6 +109,8 @@ py315 = ["py315"]
 
 [tool.pixi.tasks]
 test = "python -m pytest"
+lint = "ruff check . && ruff format --check ."
+lint-fix = "ruff check --fix . && ruff format ."
 
 [tool.pixi.tasks.test-all]
 depends-on = [

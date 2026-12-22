@@ -12,7 +12,7 @@ from bokeh.application.handlers import FunctionHandler
 from bokeh.embed import file_html
 from bokeh.io import curdoc
 from bokeh.io.state import curstate
-from bokeh.layouts import Column, gridplot, Row
+from bokeh.layouts import Column, Row, gridplot
 from bokeh.models import (
     Button,
     CheckboxGroup,
@@ -35,6 +35,34 @@ from tornado.ioloop import IOLoop
 matplotlib.use("Agg")
 
 SUBSCRIPT_DIGITS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+
+DEFAULT_COLORS_PATH = os.path.join(
+    os.path.abspath(os.path.dirname(__file__)), "data", "colors.json"
+)
+
+# Optional user colors file, set from the command line
+colors_path = None
+
+
+def load_colors(path=None):
+    """
+    Load the species colors.
+
+    The bundled data/colors.json gives the default colors. If path is given,
+    the colors in that file are added to the defaults, replacing the default
+    color of any species it lists.
+    """
+    with open(DEFAULT_COLORS_PATH, "rb") as infile:
+        colors = json.load(infile)
+
+    if path is not None:
+        with open(path, "rb") as infile:
+            user_colors = json.load(infile)
+        if not isinstance(user_colors, dict):
+            raise ValueError(f"{path} must contain a JSON object mapping species names to colors")
+        colors.update(user_colors)
+
+    return colors
 
 
 def pretty_species_name(name):
@@ -193,7 +221,8 @@ def save_y_resid_bounds(attr, old, new):
 
 def update_bounds():
     """
-    When loading a new spectrum, keep the same axis limits that were last used with the previous spectrum.
+    When loading a new spectrum, keep the same axis limits that were last used with the previous
+    spectrum.
     """
     global spt_data
 
@@ -207,9 +236,8 @@ def update_bounds():
     cur_x = spt_data[cur_spec]["columns"]["Freq"]
     prev_x = spt_data["fig_x"]
 
-    cur_xhw = (
-        cur_x[-1] - cur_x[0]
-    ) / 2.0  # window half-width, will allow to keep zooms that slightly exceed the window wavenumber range
+    # window half-width, will allow to keep zooms that slightly exceed the window wavenumber range
+    cur_xhw = (cur_x[-1] - cur_x[0]) / 2.0
 
     # only update horizontal bounds if they fit in the new spectrum data
     if cur_x[0] - cur_xhw < prev_x[0] and cur_x[-1] + cur_xhw > prev_x[1]:
@@ -279,7 +307,8 @@ def add_vlinked_crosshairs(fig1, fig2):
 
 def update_save_input(attr, old, new):
     """
-    Save the value of the save_input widget in spt_data so it can be preserved after a new call to doc_maker
+    Save the value of the save_input widget in spt_data so it can be preserved after a new call to
+    doc_maker
     """
     global spt_data
 
@@ -291,21 +320,21 @@ def build_figure(
     save_path: str = os.getcwd(),
     sizing_mode: str = "scale_both",
     save_files: bool = True,
+    colors_path: str | None = None,
 ):
     """
     Make the figure
     """
     global spt_data
 
-    app_path = os.path.abspath(os.path.dirname(__file__))  # full path to ggg_spectra
-
     TOOLS = "box_zoom,wheel_zoom,pan,undo,redo,reset,crosshair,save"  # tools for bokeh figures
 
-    # The color of each element is hardcoded in app_path/data/colors.json
+    # The default color of each element is in ggg_spectra/data/colors.json
     # this should include all the standard tccon species
-    # it is ok for different species to have the same color if they are not retrieved in the same window
-    with open(os.path.join(app_path, "data", "colors.json"), "rb") as infile:
-        colors = json.load(infile)
+    # it is ok for different species to have the same color if they are not retrieved in the same
+    # window
+    # colors_path can point to a user file that adds or overrides colors
+    colors = load_colors(colors_path)
 
     static = os.path.isfile(spec_path)
 
@@ -376,7 +405,7 @@ def build_figure(
     )
 
     # axes labels
-    fig_resid.xaxis.axis_label = "Wavenumber (cm\u207B\u00B9)"
+    fig_resid.xaxis.axis_label = "Wavenumber (cm\u207b\u00b9)"
     fig_resid.yaxis.axis_label = "% Residuals"
 
     fig.yaxis.axis_label = "Transmittance"
@@ -405,7 +434,8 @@ def build_figure(
         if species_name not in colors.keys():
             colo = "hotpink"
             print(
-                '/!\\ header[j+not_gas] not in the "colors" dictionary, using hotpink by default; update the colors dictionary to use a specific color !'
+                '/!\\ header[j+not_gas] not in the "colors" dictionary, using hotpink by default; '
+                "update the colors dictionary to use a specific color !"
             )
         else:
             colo = colors[species_name]
@@ -637,6 +667,7 @@ def doc_maker():
         save_path,
         sizing_mode,
         save_files=spt_data.get("auto_save", True),
+        colors_path=colors_path,
     )
 
     group = Column(
@@ -732,7 +763,7 @@ def start_server():
 
 
 def main():
-    global save_path, spec_path, sizing_mode
+    global save_path, spec_path, sizing_mode, colors_path
 
     app_path = os.path.abspath(os.path.dirname(__file__))
     spec_path = os.path.join(app_path, "spectra")
@@ -744,13 +775,19 @@ def main():
         "-i",
         "--indir",
         default=spec_path,
-        help="full path to the directory where GGG spectra are saved. If a full path to a spectrum file is given instead, only save a static html plot for that file",
+        help=(
+            "full path to the directory where GGG spectra are saved. If a full path to a spectrum "
+            "file is given instead, only save a static html plot for that file"
+        ),
     )
     parser.add_argument(
         "-s",
         "--save-path",
         default=os.getcwd(),
-        help="full path to the directory where the html plots will be saved, defaults to the current working directory",
+        help=(
+            "full path to the directory where the html plots will be saved, defaults to the "
+            "current working directory"
+        ),
     )
     parser.add_argument(
         "--sizing-mode",
@@ -766,23 +803,40 @@ def main():
         ],
         help="Bokeh sizing mode (default: scale_both)",
     )
+    parser.add_argument(
+        "-c",
+        "--colors",
+        default=None,
+        help=(
+            "full path to a JSON file mapping species names to colors. Its colors are added to "
+            "the default colors, replacing the default color of any species it lists"
+        ),
+    )
 
     args = parser.parse_args()
 
     spec_path = args.indir
     save_path = args.save_path
     sizing_mode = args.sizing_mode
+    colors_path = args.colors
+
+    if colors_path is not None:
+        try:
+            load_colors(colors_path)
+        except (OSError, ValueError) as err:
+            parser.error(f"could not read the colors file {colors_path}: {err}")
 
     if not os.path.exists(spec_path):
         # not need to raise an exception since it can still be updated in the input widget
         print(
-            f"You gave a wrong path: {spec_path}\nUpdate the spectrum path using the TextInput widget"
+            f"You gave a wrong path: {spec_path}\n"
+            "Update the spectrum path using the TextInput widget"
         )
 
     print(f"Each open spectrum will be saved as a standalone html file under {save_path}")
 
     if os.path.isfile(spec_path):
-        build_figure(spec_path, save_path, sizing_mode)
+        build_figure(spec_path, save_path, sizing_mode, colors_path=colors_path)
     else:
         start_server()
 
